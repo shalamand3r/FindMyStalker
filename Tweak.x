@@ -14,6 +14,7 @@
 #import "FMSPreferences.h"
 
 #define FMS_ID "com.shalamand3r.findmystalker"
+#define FMSDisguiseText @"Tap to see more."
 
 typedef NS_ENUM(NSInteger, FMSLook) {
     FMSLookLive,   // they have you open on the map
@@ -25,9 +26,35 @@ typedef NS_ENUM(NSInteger, FMSLook) {
 @property (nonatomic, readonly) NSString *serverId;
 @end
 
+@interface FMFDevice : NSObject
+@property (nonatomic, readonly) NSString *deviceName;
+@property (nonatomic, readonly) BOOL isThisDevice;
+@property (nonatomic, readonly) BOOL isCompanionDevice; // a watch or the iphone it belongs to
+@end
+
 @interface FMFSession : NSObject
 + (instancetype)sharedInstance;
 - (void)getHandlesFollowingMyLocation:(void (^)(NSSet<FMFHandle *> *handles, NSError *error))completion;
+- (void)getActiveLocationSharingDevice:(void (^)(FMFDevice *device, NSError *error))completion;
+- (void)isMyLocationEnabled:(void (^)(BOOL enabled, NSError *error))completion;
+@end
+
+@interface LSApplicationRecord : NSObject
++ (NSEnumerator<LSApplicationRecord *> *)enumeratorWithOptions:(uint64_t)options;
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier allowPlaceholder:(BOOL)allowPlaceholder error:(NSError **)error;
+@property (readonly) NSString *bundleIdentifier;
+@property (readonly) NSString *localizedName;
+@property (readonly) NSURL *URL;
+@property (readonly) NSArray<NSString *> *appTags;
+@property (readonly) NSDictionary *iconDictionary;
+@end
+
+@interface UNNotificationIcon : NSObject
++ (instancetype)iconForApplicationIdentifier:(NSString *)identifier;
+@end
+
+@interface UNMutableNotificationContent (FindMyStalker)
+- (void)setIcon:(UNNotificationIcon *)icon;
 @end
 
 @interface IDSAccount : NSObject
@@ -139,9 +166,13 @@ static CNContact *fms_contact(NSString *handle) {
     }
 }
 
-static NSSet<FMFHandle *> *fms_followers(void) {
+static FMFSession *fms_session(void) {
     dlopen("/System/Library/PrivateFrameworks/FMF.framework/FMF", RTLD_LAZY);
-    FMFSession *session = [objc_lookUpClass("FMFSession") sharedInstance];
+    return [objc_lookUpClass("FMFSession") sharedInstance];
+}
+
+static NSSet<FMFHandle *> *fms_followers(void) {
+    FMFSession *session = fms_session();
     if (![session respondsToSelector:@selector(getHandlesFollowingMyLocation:)]) return nil;
 
     __block NSSet *followers = nil;
@@ -209,6 +240,101 @@ static void fms_post(NSString *identifier, UNNotificationContent *content) {
     }];
 }
 
+#pragma mark - Disguise
+
+static LSApplicationRecord *fms_app(NSString *identifier) { // nil when it isnt installed
+    Class records = objc_lookUpClass("LSApplicationRecord");
+    if (!identifier.length || ![records instancesRespondToSelector:@selector(initWithBundleIdentifier:allowPlaceholder:error:)]) return nil;
+    return [[records alloc] initWithBundleIdentifier:identifier allowPlaceholder:NO error:NULL];
+}
+
+static void fms_disguise(UNMutableNotificationContent *content, NSString *identifier, NSString *app, NSString *name) {
+    content.title = name;
+    content.body = FMSDisguiseText;
+    content.categoryIdentifier = @"FMS_DISGUISE";
+    content.threadIdentifier = identifier; // a stack of them would say find my
+    content.icon = [objc_lookUpClass("UNNotificationIcon") iconForApplicationIdentifier:app];
+}
+
+static BOOL fms_can_disguise(void) {
+    return [objc_lookUpClass("UNNotificationIcon") respondsToSelector:@selector(iconForApplicationIdentifier:)] && [UNMutableNotificationContent instancesRespondToSelector:@selector(setIcon:)];
+}
+
+static void fms_post_disguised(NSString *identifier, UNNotificationContent *content) {
+    id transaction = os_transaction_create(FMS_ID ".disguise");
+    UNUserNotificationCenter *center = fms_center();
+    [center getNotificationCategoriesWithCompletionHandler:^(NSSet<UNNotificationCategory *> *types) {
+        BOOL known = [[types valueForKey:@"identifier"] containsObject:content.categoryIdentifier];
+        if (types.count && !known) { // find mys own have to stay and it can forget ours
+            UNNotificationCategory *type = [UNNotificationCategory categoryWithIdentifier:content.categoryIdentifier actions:@[] intentIdentifiers:@[] hiddenPreviewsBodyPlaceholder:FMSDisguiseText options:UNNotificationCategoryOptionHiddenPreviewsShowTitle];
+            [center setNotificationCategories:[types setByAddingObject:type]];
+        }
+        fms_post(identifier, content);
+        (void)transaction;
+    }];
+}
+
+static void fms_post_as_chosen(NSString *identifier, UNMutableNotificationContent *content) {
+    NSString *disguise = FMSPreferences.current.disguise, *name = fms_can_disguise() ? fms_app(disguise).localizedName : nil;
+    if (!name.length) return fms_post(identifier, content);
+    fms_disguise(content, identifier, disguise, name);
+    fms_post_disguised(identifier, content);
+}
+
+static BOOL fms_is_name_for_people(NSString *name) {
+    if ([name containsString:@" "]) return YES;
+    for (NSString *part in @[@"Service", @"Launcher", @"Server", @"UI", @"Alert"]) if ([name hasSuffix:part]) return NO;
+    return YES;
+}
+
+static void fms_find_apps(void) {
+    NSString *chosen = FMSPreferences.current.disguise; // stays in the list whatever its name is
+    Class records = objc_lookUpClass("LSApplicationRecord");
+    NSMutableArray<NSDictionary *> *shown = [NSMutableArray array], *hidden = [NSMutableArray array];
+    if (fms_can_disguise() && [records respondsToSelector:@selector(enumeratorWithOptions:)]) {
+        for (LSApplicationRecord *app in [records enumeratorWithOptions:0]) {
+            NSString *identifier = app.bundleIdentifier, *name = app.localizedName;
+            if (![identifier hasPrefix:@"com.apple."] || [identifier isEqual:@"com.apple.findmy"] || !name.length || !app.iconDictionary.count) continue;
+            BOOL isHidden = [app.appTags containsObject:@"hidden"] || [app.appTags containsObject:@"SBInternalAppTag"] || [app.URL.path containsString:@"/CoreServices/"];
+            if (isHidden && !fms_is_name_for_people(name) && ![identifier isEqual:chosen]) continue;
+            [(isHidden ? hidden : shown) addObject:@{@"id": identifier, @"name": name, @"hidden": @(isHidden)}];
+        }
+    }
+    NSSortDescriptor *byName = [NSSortDescriptor sortDescriptorWithKey:@"name" ascending:YES selector:@selector(localizedCaseInsensitiveCompare:)], *byIdentifier = [NSSortDescriptor sortDescriptorWithKey:@"id" ascending:YES];
+    [shown sortUsingDescriptors:@[byName, byIdentifier]];
+    [hidden sortUsingDescriptors:@[byName, byIdentifier]];
+    NSMutableSet *names = [NSMutableSet setWithObject:@"find my"];
+    NSMutableArray *apps = [NSMutableArray array];
+    for (NSDictionary *app in [shown arrayByAddingObjectsFromArray:hidden]) { // parts of an app have its name too
+        if ([names containsObject:[app[@"name"] lowercaseString]] && ![app[@"id"] isEqual:chosen]) continue;
+        [names addObject:[app[@"name"] lowercaseString]];
+        [apps addObject:app];
+    }
+    if (FMSSaveFound(@"apps", apps)) notify_post(FMSFound);
+}
+
+#pragma mark - The device that shares
+
+static void fms_find_sharer(void) {
+    FMFSession *session = fms_session();
+    if (![session respondsToSelector:@selector(getActiveLocationSharingDevice:)]) return;
+    id transaction = os_transaction_create(FMS_ID ".sharer");
+    [session getActiveLocationSharingDevice:^(FMFDevice *device, NSError *error) {
+        if (error) return (void)transaction;
+        void (^save)(BOOL) = ^(BOOL elsewhere) {
+            dispatch_async(fms_queue, ^{
+                if (FMSSaveFound(@"sharer", elsewhere ? @[@{@"id": @"elsewhere", @"name": device.deviceName ?: @""}] : @[])) notify_post(FMSFound);
+                (void)transaction;
+            });
+        };
+        BOOL elsewhere = device && !device.isThisDevice && !device.isCompanionDevice;
+        if (!elsewhere || ![session respondsToSelector:@selector(isMyLocationEnabled:)]) return save(elsewhere);
+        [session isMyLocationEnabled:^(BOOL enabled, NSError *failure) { if (!failure) save(enabled); }]; // it still knows the device while sharing is off
+    }];
+}
+
+#pragma mark - Looks
+
 static NSDictionary *fms_link(FMSViewer *viewer) {
     if (!viewer.handle) return @{@"aps": @{}, @"url": @"findmy://me"};
     NSString *handle = viewer.handle;
@@ -264,7 +390,8 @@ static void fms_alert(FMSViewer *viewer, NSString *name, NSString *shortName) {
     UNMutableNotificationContent *content = fms_content([NSString stringWithFormat:@"%@ is looking at %@", hidesName ? @"Someone" : name, target], body);
     content.userInfo = fms_link(viewer);
 
-    if (viewer.look == FMSLookLive && viewer.handle && !hidesName) { // the map comes with buttons to call them
+    BOOL isDisguised = fms_can_disguise() && fms_app(FMSPreferences.current.disguise);
+    if (viewer.look == FMSLookLive && viewer.handle && !hidesName && !isDisguised) { // the map comes with buttons to call them
         if (fms_last_place && [NSDate.date timeIntervalSinceDate:fms_last_place_date] < 30) {
             fms_add_map(content, fms_last_place);
         } else {
@@ -276,7 +403,7 @@ static void fms_alert(FMSViewer *viewer, NSString *name, NSString *shortName) {
             [fms_unmapped addObject:alert];
         }
     }
-    fms_post(identifier, content);
+    fms_post_as_chosen(identifier, content);
 }
 
 #pragma mark - History
@@ -564,7 +691,7 @@ static void fms_report_status(void) {
     }
     UNMutableNotificationContent *content = fms_content(@"FindMyStalker is on", body); // it arrives the way real alerts do
     content.userInfo = @{@"aps": @{}, @"url": @"findmy://me"};
-    fms_post(@FMS_ID ".status", content);
+    fms_post_as_chosen(@FMS_ID ".status", content);
 }
 
 #pragma mark - Signals
@@ -798,6 +925,10 @@ static BOOL fms_has_method(Class cls, SEL selector) {
     BOOL places = fms_has_method(locations, @selector(publishLocation:completion:));
     if (ends) %init(SessionEnds, FMSMessagingSessionTrampoline = sessions);
     if (places) %init(Places, FMSSecureLocationsTrampoline = locations);
+
+    int apps, sharer;
+    notify_register_dispatch(FMSFindApps, &apps, fms_queue, ^(__unused int t) { fms_find_apps(); });
+    notify_register_dispatch(FMSFindSharer, &sharer, fms_queue, ^(__unused int t) { fms_find_sharer(); });
 
     int token;
     notify_register_dispatch(FMS_ID ".test", &token, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^(__unused int t) {

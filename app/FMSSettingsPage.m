@@ -246,13 +246,121 @@ static BOOL FMSGitHubPictureIsCurrent;
 
 @end
 
+#pragma mark - Disguise As
+
+@interface UIImage (FindMyStalker)
++ (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)identifier format:(int)format scale:(CGFloat)scale;
+@end
+
+@implementation FMSDisguisePage {
+    NSArray<NSDictionary *> *_found, *_apps; // the ones to show nil until their icons are there
+    NSDictionary<NSString *, UIImage *> *_icons;
+    NSMutableDictionary<NSString *, FMSCell *> *_choices; // by identifier empty for none
+}
+
+- (void)viewDidLoad {
+    self.title = @"Disguise As";
+    [super viewDidLoad];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(found) name:FMSLooksFound object:nil];
+    [self found];
+    [FMSLooks.shared find:FMSFindApps];
+}
+
+- (void)looksChanged {}
+
+- (void)found {
+    NSArray<NSDictionary *> *found = FMSReadFound(@"apps");
+    if ([found isEqual:_found]) return;
+    _found = found;
+    NSString *chosen = FMSPreferences.current.disguise;
+    CGFloat scale = UIScreen.mainScreen.scale;
+    if (![UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) return [self show:found icons:nil of:found];
+    __weak typeof(self) page = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSData *blank = UIImagePNGRepresentation([UIImage _applicationIconImageForBundleIdentifier:@"none" format:0 scale:scale]);
+        NSMutableArray *apps = [NSMutableArray array];
+        NSMutableDictionary *icons = [NSMutableDictionary dictionary];
+        for (NSDictionary *app in found) {
+            UIImage *icon = [UIImage _applicationIconImageForBundleIdentifier:app[@"id"] format:0 scale:scale];
+            if ((!icon || [UIImagePNGRepresentation(icon) isEqual:blank]) && ![app[@"id"] isEqual:chosen]) continue; // looks like no app at all
+            [apps addObject:app];
+            icons[app[@"id"]] = icon;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ [page show:apps icons:icons of:found]; });
+    });
+}
+
+- (void)show:(NSArray<NSDictionary *> *)apps icons:(NSDictionary<NSString *, UIImage *> *)icons of:(NSArray *)found {
+    if (found != _found) return; // there is a newer list
+    _apps = apps;
+    _icons = icons;
+    [self reload];
+}
+
+- (FMSCell *)choice:(NSString *)identifier name:(NSString *)name {
+    __weak typeof(self) page = self;
+    FMSCell *cell = [FMSCell buttonWithTitle:name color:UIColor.labelColor action:^{ [page choose:identifier]; }];
+    UIListContentConfiguration *content = (id)cell.contentConfiguration;
+    content.image = _icons[identifier];
+    cell.contentConfiguration = content;
+    return _choices[identifier] = cell;
+}
+
+- (void)reload {
+    _choices = [NSMutableDictionary dictionary];
+    NSMutableArray *shown = [NSMutableArray array], *hidden = [NSMutableArray array];
+    for (NSDictionary *app in _apps) [([app[@"hidden"] isEqual:@YES] ? hidden : shown) addObject:[self choice:app[@"id"] name:app[@"name"]]];
+    NSMutableArray *sections = [NSMutableArray arrayWithObject:[FMSSection header:nil cells:@[[self choice:@"" name:@"None"]] footer:@"Alerts get the app’s name and icon, and only say “Tap to see more.” Tapping one still opens Find My."]];
+    if (shown.count) [sections addObject:[FMSSection header:@"Apps" cells:shown footer:nil]];
+    if (hidden.count) [sections addObject:[FMSSection header:@"Hidden Apps" cells:hidden footer:@"These come with iOS, but aren’t on your Home Screen."]];
+    self.sections = sections;
+    [self showChoice];
+    [super reload];
+}
+
+- (void)showChoice {
+    NSString *chosen = FMSPreferences.current.disguise;
+    if (_apps && !_choices[chosen]) chosen = @""; // it isnt installed anymore
+    for (NSString *identifier in _choices) {
+        BOOL isChosen = [identifier isEqual:chosen];
+        FMSCell *cell = _choices[identifier];
+        cell.accessoryType = isChosen ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        if (isChosen) cell.accessibilityTraits |= UIAccessibilityTraitSelected;
+        else cell.accessibilityTraits &= ~UIAccessibilityTraitSelected;
+    }
+}
+
+- (void)choose:(NSString *)identifier {
+    [FMSLooks.shared setSetting:@"Disguise" to:identifier];
+    [self showChoice];
+}
+
+@end
+
 #pragma mark - Look Settings
 
-@implementation FMSSettingsPage
+@implementation FMSSettingsPage {
+    FMSCell *_disguise;
+}
 
 - (void)viewDidLoad {
     self.title = @"Look Settings";
     [super viewDidLoad];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showDisguise) name:FMSLooksFound object:nil];
+    [FMSLooks.shared find:FMSFindApps];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self showDisguise];
+}
+
+- (void)showDisguise {
+    NSString *name = @"None", *chosen = FMSPreferences.current.disguise;
+    if (chosen.length) for (NSDictionary *app in FMSReadFound(@"apps")) if ([app[@"id"] isEqual:chosen]) name = app[@"name"];
+    UIListContentConfiguration *content = (id)_disguise.contentConfiguration;
+    content.secondaryText = name;
+    _disguise.contentConfiguration = content;
 }
 
 - (void)looksChanged {}
@@ -266,11 +374,15 @@ static BOOL FMSGitHubPictureIsCurrent;
     FMSHeadsCell *heads = [FMSHeadsCell new];
     [heads setBig:preferences.bigHeads animated:NO];
     __weak typeof(self) page = self;
+    _disguise = [FMSCell buttonWithTitle:@"Disguise As" color:UIColor.labelColor action:^{ [page.navigationController pushViewController:[FMSDisguisePage new] animated:YES]; }];
+    _disguise.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    [self showDisguise];
     self.sections = @[
         [FMSSection header:@"Alert Me About" cells:@[
             [self alertSwitch:@"Live Looks" key:@"LiveAlerts"], [self alertSwitch:@"Device Looks" key:@"DeviceAlerts"]]
             footer:@"You’re alerted when someone picks you, or one of your devices, in Find My."],
         [FMSSection header:nil cells:@[[self alertSwitch:@"Hide Names" key:@"HideNames"]] footer:@"Alerts say “Someone” instead of their name, in case others can see your screen. Look History still shows who it was."],
+        [FMSSection header:nil cells:@[_disguise] footer:@"Makes alerts look like they’re from another app."],
         [FMSSection header:nil cells:@[[self waitCell:preferences.cooldown]] footer:@"How long to wait before alerting you about the same person again."],
         [FMSSection header:nil cells:@[[FMSCell switchWithTitle:@"Save My Location" on:preferences.saveLocation changed:^(UISwitch *toggle) { [page saveLocationChanged:toggle]; }]]
             footer:@"Remembers where you were, so you can see what they saw. Saved only on this iPhone."],

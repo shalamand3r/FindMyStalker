@@ -71,11 +71,17 @@ static void FMSShowLook(FMSRow *row, NSDictionary *look, BOOL withName) {
 
 @implementation FMSMeBox {
     NSArray<FMSRow *> *_people;
-    FMSRow *_nobody;
+    FMSRow *_nobody, *_elsewhere;
+    BOOL _isAsking;
 }
 
 - (instancetype)init {
     if (!(self = [super initWithSymbol:@"eye.fill" color:UIColor.systemIndigoColor title:@"Who’s Looking"])) return nil;
+    _elsewhere = [FMSRow new];
+    _elsewhere.picture.image = [UIImage systemImageNamed:@"exclamationmark.triangle.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24]];
+    _elsewhere.picture.tintColor = UIColor.systemYellowColor;
+    _elsewhere.picture.hidden = NO;
+    [self.rows addArrangedSubview:_elsewhere];
     _people = @[[FMSRow new], [FMSRow new], [FMSRow new]];
     for (FMSRow *row in _people) {
         row.showsArrow = YES;
@@ -91,9 +97,41 @@ static void FMSShowLook(FMSRow *row, NSDictionary *look, BOOL withName) {
     history.showsArrow = settings.showsArrow = settings.hidesLine = YES;
     [self.rows addArrangedSubview:history];
     [self.rows addArrangedSubview:settings];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:FMSLooksChanged object:nil];
+    for (NSNotificationName name in @[FMSLooksChanged, FMSLooksFound]) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(findSharer) name:UIApplicationWillEnterForegroundNotification object:nil];
     [self refresh];
     return self;
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self findSharer];
+}
+
+- (void)findSharer { if (self.window) [FMSLooks.shared find:FMSFindSharer]; }
+
+- (void)showSharer:(NSString *)device {
+    _elsewhere.hidden = !device;
+    if (!device) return;
+    NSString *here = [UIDevice.currentDevice.model componentsSeparatedByString:@" "].firstObject, *button = [NSString stringWithFormat:@"Use This %@ as My Location", here];
+    button = [NSBundle.mainBundle localizedStringForKey:[@"ME_TAB_CHANGE_ME_DEVICE_" stringByAppendingString:here.uppercaseString] value:button table:nil]; // what find mys own button says
+    _elsewhere.title.text = [NSString stringWithFormat:@"Not Sharing From This %@", here];
+    _elsewhere.detail.text = [NSString stringWithFormat:@"You share your location from %@, so live looks only alert you there. Install FindMyStalker on it, or tap “%@” below.", device.length ? device : @"another device", button];
+    [_elsewhere textChanged];
+    [self askSoon];
+}
+
+- (void)askSoon { // until they have changed it
+    if (_isAsking || !self.window) return;
+    _isAsking = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [weakSelf askAgain]; });
+}
+
+- (void)askAgain {
+    _isAsking = NO;
+    [self findSharer];
+    if (!_elsewhere.hidden) [self askSoon];
 }
 
 - (void)refresh {
@@ -108,7 +146,8 @@ static void FMSShowLook(FMSRow *row, NSDictionary *look, BOOL withName) {
         [shown addObject:look];
     }
     if (!shown.count && looks.all.count) [shown addObject:looks.all.firstObject];
-    _nobody.hidden = shown.count > 0;
+    [self showSharer:FMSReadFound(@"sharer").firstObject[@"name"]];
+    _nobody.hidden = shown.count > 0 || !_elsewhere.hidden;
     for (NSUInteger i = 0; i < _people.count; i++) {
         NSDictionary *look = i < shown.count ? shown[i] : nil;
         FMSRow *row = _people[i];

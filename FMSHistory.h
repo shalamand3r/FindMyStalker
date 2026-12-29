@@ -6,6 +6,12 @@ FOUNDATION_EXPORT const NSTimeInterval FMSLookGap; // while someone keeps lookin
 
 #define FMSHistoryChanged "com.shalamand3r.findmystalker.history" // posted when the tweak has saved something for notify(3)
 
+#define FMSFindApps "com.shalamand3r.findmystalker.find.apps"
+#define FMSFindSharer "com.shalamand3r.findmystalker.find.sharer"
+#define FMSFound "com.shalamand3r.findmystalker.found"
+FOUNDATION_EXPORT BOOL FMSSaveFound(NSString *name, NSArray *found); // apps or sharer
+FOUNDATION_EXPORT NSArray<NSDictionary *> *FMSReadFound(NSString *name); // without anything that isnt right
+
 FOUNDATION_EXPORT NSString *FMSHistoryPath(void);
 FOUNDATION_EXPORT NSArray<NSDictionary *> *FMSReadHistory(NSString *path); // newest first
 FOUNDATION_EXPORT BOOL FMSAddLook(NSString *path, NSDictionary *look);

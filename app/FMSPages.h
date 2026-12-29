@@ -33,6 +33,9 @@
 @interface FMSSettingsPage : FMSCellPage
 @end
 
+@interface FMSDisguisePage : FMSCellPage
+@end
+
 void FMSOpenPage(FMSPage *page, UIView *from); // in a sheet over find my
 void FMSClosePage(UIWindow *window);
 void FMSAsk(UIViewController *page, id source, NSString *question, NSString *action, NSString *otherwise, dispatch_block_t handler);

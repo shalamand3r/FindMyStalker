@@ -8,14 +8,15 @@ static NSString *FMSSettingsPath(void) {
 
 static NSDictionary *FMSDefaults(void) {
     return @{@"LiveAlerts": @YES, @"DeviceAlerts": @YES,
-             @"HideNames": @NO, @"Cooldown": @300, @"SaveLocation": @YES, @"BigHeads": @YES, @"MutedPeople": @{}};
+             @"HideNames": @NO, @"Disguise": @"", @"Cooldown": @300, @"SaveLocation": @YES, @"BigHeads": @YES, @"MutedPeople": @{}};
 }
 
 static NSMutableDictionary *FMSValidSettings(NSDictionary *found) {
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     for (NSString *key in FMSDefaults()) {
-        Class expected = [FMSDefaults()[key] isKindOfClass:NSNumber.class] ? NSNumber.class : NSDictionary.class;
-        if ([found[key] isKindOfClass:expected]) settings[key] = found[key];
+        for (Class kind in @[NSNumber.class, NSString.class, NSDictionary.class]) {
+            if ([FMSDefaults()[key] isKindOfClass:kind] && [found[key] isKindOfClass:kind]) settings[key] = found[key];
+        }
     }
     return settings;
 }
@@ -54,6 +55,7 @@ static BOOL FMSEditSettings(BOOL (^edit)(NSMutableDictionary *settings)) {
 
 - (id)valueForKeyName:(NSString *)key { return _values[key]; }
 - (BOOL)hideNames { return [_values[@"HideNames"] boolValue]; }
+- (NSString *)disguise { return _values[@"Disguise"]; }
 - (BOOL)saveLocation { return [_values[@"SaveLocation"] boolValue]; }
 - (BOOL)bigHeads { return [_values[@"BigHeads"] boolValue]; }
 - (NSTimeInterval)cooldown { return MAX(60, MIN(86400, [_values[@"Cooldown"] doubleValue])); }

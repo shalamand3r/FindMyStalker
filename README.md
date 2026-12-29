@@ -59,7 +59,7 @@ Tap an alert to open that person in Find My. Hold a live look alert to see the l
 - **A person's card:** new **Looks** section with weekly stats and recent looks. **Notify Me** toggles alerts per person.
 - **On the map:** 👀 on someone means they're looking at you right now.
 - **The Me tab:** starts with **Who's Looking** (who's looking now, or did last), followed by **Look History** (up to 1,000 looks) and **Look Settings**.
-- **Look Settings:** pick Live vs Device alerts, **Hide Names** (alerts say "Someone", off by default), repeat cooldown (1 min to 1 day, default 5 min), **Save My Location**, and **Big Heads** (scales people up on the map the more they look, up to 2x).
+- **Look Settings:** pick Live vs Device alerts, **Hide Names** (alerts say "Someone", off by default), **Disguise As** (alerts look like they're from another Apple app, off by default), repeat cooldown (1 min to 1 day, default 5 min), **Save My Location**, and **Big Heads** (scales people up on the map the more they look, up to 2x).
 
 Sounds and banners follow your Find My settings in **Settings → Notifications**.
 
@@ -86,7 +86,7 @@ The other part loads into Find My itself to add **Looks**, **Who's Looking**, **
 
 ## Limits
 
-- Alerts only show up on the device you share your location from (**Find My → Me**).
+- Alerts only show up on the device you share your location from (**Find My → Me**). On any other device, the Me tab tells you which one that is.
 - Someone signed into **your own Apple ID** usually won't show up (`findmydeviced` isn't told who asked).
 - Viewers on iOS 14 or earlier use an older server path that isn't covered.
 - Saved locations are the position Find My sent around that time (sent to everyone you share with).

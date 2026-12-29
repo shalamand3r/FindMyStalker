@@ -3,6 +3,7 @@
 #import <notify.h>
 
 NSNotificationName const FMSLooksChanged = @"FMSLooksChanged";
+NSNotificationName const FMSLooksFound = @"FMSLooksFound";
 
 @implementation FMSPerson {
     NSArray<NSString *> *_names; // everything the history and the settings know them as
@@ -57,7 +58,8 @@ NSNotificationName const FMSLooksChanged = @"FMSLooksChanged";
     if (!(self = [super init])) return nil;
     [self load];
     __weak typeof(self) looks = self;
-    int token;
+    int token, found;
+    notify_register_dispatch(FMSFound, &found, dispatch_get_main_queue(), ^(__unused int t) { [NSNotificationCenter.defaultCenter postNotificationName:FMSLooksFound object:nil]; });
     notify_register_dispatch(FMSHistoryChanged, &token, dispatch_get_main_queue(), ^(__unused int t) { [looks catchUp]; });
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationWillEnterForegroundNotification, NSCalendarDayChangedNotification]) {
@@ -114,6 +116,8 @@ NSNotificationName const FMSLooksChanged = @"FMSLooksChanged";
     }
     return today;
 }
+
+- (void)find:(const char *)what { notify_post(what); }
 
 - (void)setSetting:(NSString *)key to:(id)value {
     [FMSPreferences setValue:value forKeyName:key];

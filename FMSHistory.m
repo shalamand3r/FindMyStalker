@@ -14,6 +14,28 @@ NSString *FMSHistoryPath(void) {
     return @"/var/jb/var/mobile/Library/FindMyStalker/history.plist";
 }
 
+static NSString *FMSFoundPath(NSString *name) {
+    return [FMSHistoryPath().stringByDeletingLastPathComponent stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"plist"]];
+}
+
+BOOL FMSSaveFound(NSString *name, NSArray *found) {
+    NSString *path = FMSFoundPath(name);
+    return FMSWithLock(path, ^BOOL {
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:found format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
+        BOOL saved = [data writeToFile:path options:NSDataWritingAtomic error:NULL];
+        if (saved) chmod(path.fileSystemRepresentation, 0600);
+        return saved;
+    });
+}
+
+NSArray<NSDictionary *> *FMSReadFound(NSString *name) {
+    NSMutableArray *found = [NSMutableArray array];
+    for (NSDictionary *one in [NSArray arrayWithContentsOfFile:FMSFoundPath(name)]) {
+        if ([one isKindOfClass:NSDictionary.class] && [one[@"id"] isKindOfClass:NSString.class] && [one[@"name"] isKindOfClass:NSString.class]) [found addObject:one];
+    }
+    return found;
+}
+
 static BOOL FMSIsNumber(id value) { return [value isKindOfClass:NSNumber.class] && isfinite([value doubleValue]); }
 
 NSArray<NSDictionary *> *FMSReadHistory(NSString *path) {
