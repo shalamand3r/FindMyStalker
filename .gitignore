@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Theos build artifacts
+**/.theos/
+
+# Built packages
+**/packages/
+**/*.deb
+
+Sileo/

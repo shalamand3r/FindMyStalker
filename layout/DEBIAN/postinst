@@ -1,0 +1,17 @@
+#!/var/jb/bin/sh
+set -eu
+
+[ "${1:-}" = configure ] || exit 0
+
+# searchpartyd starts on demand, so start it now to load the tweak.
+if ! launchctl kickstart -k system/com.apple.icloud.searchpartyd 2>/dev/null; then
+    killall -9 searchpartyd 2>/dev/null || true
+fi
+
+# Find My loads it the next time it opens.
+killall FindMy 2>/dev/null || true
+
+sleep 2
+findmystalker || true
+
+exit 0
