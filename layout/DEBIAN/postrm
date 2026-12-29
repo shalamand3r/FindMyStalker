@@ -1,0 +1,15 @@
+#!/var/jb/bin/sh
+set -eu
+
+if [ "${1:-}" = purge ]; then
+    rm -rf /var/jb/var/mobile/Library/FindMyStalker
+fi
+
+[ "${1:-}" = remove ] || exit 0
+
+# Restart both so they run without the tweak.
+killall -9 searchpartyd 2>/dev/null || true
+killall FindMy 2>/dev/null || true
+echo "Removed. No reboot is needed."
+
+exit 0
