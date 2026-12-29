@@ -269,7 +269,8 @@ static BOOL FMSGitHubPictureIsCurrent;
     self.sections = @[
         [FMSSection header:@"Alert Me About" cells:@[
             [self alertSwitch:@"Live Looks" key:@"LiveAlerts"], [self alertSwitch:@"Device Looks" key:@"DeviceAlerts"]]
-            footer:@"You’re alerted when someone picks you, or one of your devices, in Find My, on purpose or by accident."],
+            footer:@"You’re alerted when someone picks you, or one of your devices, in Find My."],
+        [FMSSection header:nil cells:@[[self alertSwitch:@"Hide Names" key:@"HideNames"]] footer:@"Alerts say “Someone” instead of their name, in case others can see your screen. Look History still shows who it was."],
         [FMSSection header:nil cells:@[[self waitCell:preferences.cooldown]] footer:@"How long to wait before alerting you about the same person again."],
         [FMSSection header:nil cells:@[[FMSCell switchWithTitle:@"Save My Location" on:preferences.saveLocation changed:^(UISwitch *toggle) { [page saveLocationChanged:toggle]; }]]
             footer:@"Remembers where you were, so you can see what they saw. Saved only on this iPhone."],

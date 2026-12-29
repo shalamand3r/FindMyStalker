@@ -8,7 +8,7 @@ static NSString *FMSSettingsPath(void) {
 
 static NSDictionary *FMSDefaults(void) {
     return @{@"LiveAlerts": @YES, @"DeviceAlerts": @YES,
-             @"Cooldown": @300, @"SaveLocation": @YES, @"BigHeads": @YES, @"MutedPeople": @{}};
+             @"HideNames": @NO, @"Cooldown": @300, @"SaveLocation": @YES, @"BigHeads": @YES, @"MutedPeople": @{}};
 }
 
 static NSMutableDictionary *FMSValidSettings(NSDictionary *found) {
@@ -53,6 +53,7 @@ static BOOL FMSEditSettings(BOOL (^edit)(NSMutableDictionary *settings)) {
 }
 
 - (id)valueForKeyName:(NSString *)key { return _values[key]; }
+- (BOOL)hideNames { return [_values[@"HideNames"] boolValue]; }
 - (BOOL)saveLocation { return [_values[@"SaveLocation"] boolValue]; }
 - (BOOL)bigHeads { return [_values[@"BigHeads"] boolValue]; }
 - (NSTimeInterval)cooldown { return MAX(60, MIN(86400, [_values[@"Cooldown"] doubleValue])); }

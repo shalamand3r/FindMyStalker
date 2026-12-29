@@ -104,6 +104,7 @@ static CALayer *FMSEyes(CALayer *pin, BOOL make) {
     });
     eyes = [CALayer layer];
     eyes.hidden = YES;
+    eyes.zPosition = 10; // find my raises the head by 1 while a pin closes
     eyes.contents = (id)image.CGImage;
     eyes.shadowOpacity = .25;
     eyes.shadowRadius = 2;

@@ -3,7 +3,8 @@
 @interface FMSPreferences : NSObject
 + (instancetype)current; // a fresh snapshot
 + (BOOL)setValue:(id)value forKeyName:(NSString *)key;
-- (id)valueForKeyName:(NSString *)key; // livealerts devicealerts cooldown savelocation bigheads or mutedpeople
+- (id)valueForKeyName:(NSString *)key; // livealerts devicealerts hidenames cooldown savelocation bigheads or mutedpeople
+@property (nonatomic, readonly) BOOL hideNames;
 @property (nonatomic, readonly) BOOL saveLocation;
 @property (nonatomic, readonly) BOOL bigHeads;
 @property (nonatomic, readonly) NSTimeInterval cooldown;

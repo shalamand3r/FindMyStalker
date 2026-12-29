@@ -258,11 +258,13 @@ static void fms_alert(FMSViewer *viewer, NSString *name, NSString *shortName) {
     NSString *target = isDevice ? @"one of your devices" : @"your location";
     NSString *identifier = [NSString stringWithFormat:@"%s.%@", FMS_ID, NSUUID.UUID.UUIDString];
 
-    UNMutableNotificationContent *content = fms_content([NSString stringWithFormat:@"%@ is looking at %@", name, target],
-                                                          viewer.handle ? [NSString stringWithFormat:@"%@ has %@ open in Find My.", shortName, target] : @"Find My didn’t say who.");
+    BOOL hidesName = FMSPreferences.current.hideNames;
+    NSString *body = viewer.handle ? [NSString stringWithFormat:@"%@ has %@ open in Find My.", shortName, target] : @"Find My didn’t say who.";
+    if (hidesName) body = @"Tap to see who."; // the same for a look without a name
+    UNMutableNotificationContent *content = fms_content([NSString stringWithFormat:@"%@ is looking at %@", hidesName ? @"Someone" : name, target], body);
     content.userInfo = fms_link(viewer);
 
-    if (viewer.look == FMSLookLive && viewer.handle) {
+    if (viewer.look == FMSLookLive && viewer.handle && !hidesName) { // the map comes with buttons to call them
         if (fms_last_place && [NSDate.date timeIntervalSinceDate:fms_last_place_date] < 30) {
             fms_add_map(content, fms_last_place);
         } else {
